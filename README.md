@@ -80,6 +80,7 @@ ESC 1 for F1 through ESC 0 for F10.
 Other keys:
 
     CTRL/F              Copy the file name to the command line
+    CTRL/E, CTRL/X      Previous, next command from the history
     CTRL/R              Re-read the directory
     CTRL/L              Redraw the screen
     CTRL/U              Exchange the two panels
@@ -121,10 +122,13 @@ command runs. When it finishes, NC waits for a key so that the output
 can be read, then redraws the panels. An exit status other than
 success is displayed.
 
+The last 16 commands are remembered. CTRL/E steps back through them
+and CTRL/X forward; stepping forward past the latest clears the line.
+
 Commands are executed in the directory shown in the active panel. To
 arrange this NC issues SET /DEF for that directory before the command.
 The terminal's default directory therefore follows the active panel,
-and is left wherever it was last when NC exits. Commands are always
+and is put back as NC found it when NC exits. Commands are always
 given to MCR, whichever CLI the terminal is set to.
 
 

@@ -21,6 +21,7 @@ program nc(output);
     Insert or ^T                 select / deselect file
     + - *                        select all, deselect all, invert
     ^F                           copy file name to the command line
+    ^E ^X                        previous / next command
     ^R reread   ^L redraw   ^U swap panels   ESC ESC clear command
     Broadcast messages are refused while NC runs (SET /NOBRO).
     F1 help   F2 devices / go to   F3 view   F4 edit   F5 copy
@@ -47,6 +48,8 @@ const
   iorat = 5632;         { IO.RAT  read attributes }
   ieeof = -10;          { IE.EOF }
   iensf = -26;          { IE.NSF }
+  maxhist = 16;         { commands remembered for ^E / ^X }
+  histhi = 15;          { maxhist - 1 }
   mfdnum = 4;           { file ID of the master file directory }
   maxdev = 24;          { devices in the F2 menu }
   maxunit = 7;          { highest unit number tried for each device }
@@ -125,7 +128,12 @@ var
   color: boolean;
   quit: boolean;
   cmd: str;                     { command line }
+  hist: array [0..histhi] of str;      { past commands, a ring }
+  hn: integer;                  { commands in hist }
+  htop: integer;                { slot for the next command }
+  hpos: integer;                { 1 = latest shown by ^E, 0 = none }
   lastdef: str;                 { last directory given to SET /DEF }
+  startdef: str;                { default directory when NC started }
   curdev, curunit: integer;     { device the FS LUNs are assigned to }
   hdr: block;
   fnb: fnblock;
@@ -2433,7 +2441,7 @@ begin
   l(5, 'Enter     enter directory / run .TSK / @.CMD / view file');
   l(6, '          or execute the typed command line');
   l(7, 'Ins ^T    select file        + - *  select all/none/invert');
-  l(8, '^F        put file name on the command line');
+  l(8, '^F        put file name on the command line   ^E ^X  history');
   l(9, '^R        reread directory   ^L  redraw   ESC ESC  clear line');
   l(11, 'F1 Help     F2 Device/dir   F3 View    F4 Edit (EDT)');
   l(12, 'F5 Copy     F6 Rename/Move  F7 Mkdir   F8 Delete');
@@ -2547,7 +2555,8 @@ begin
     end;
   st := loaddir(0);
   st := loaddir(1);
-  pathstr(0, lastdef)
+  pathstr(0, lastdef);
+  startdef := lastdef
 end;
 
 procedure setsize;
@@ -2599,6 +2608,33 @@ begin
   drawrow(old, pan[old].cur);
   drawtitle(act);
   drawrow(act, pan[act].cur)
+end;
+
+procedure addhist(var c: str);
+{ remember c unless it repeats the latest command }
+var
+  last: integer;
+begin
+  hpos := 0;
+  last := (htop + maxhist - 1) mod maxhist;
+  if (hn = 0) or not seq(c, hist[last]) then
+    begin
+    hist[htop] := c;
+    htop := (htop + 1) mod maxhist;
+    if hn < maxhist then hn := hn + 1
+    end
+end;
+
+procedure recall(d: integer);
+{ ^E (d = 1) steps back through the history, ^X (d = -1) forward;
+  stepping forward past the latest command clears the line }
+begin
+  if (hpos + d >= 0) and (hpos + d <= hn) then
+    begin
+    hpos := hpos + d;
+    if hpos = 0 then sclr(cmd)
+    else cmd := hist[(htop + maxhist - hpos) mod maxhist]
+    end
 end;
 
 procedure nametocmd;
@@ -2779,6 +2815,7 @@ begin
     if cmd.len > 0 then
       begin
       t := cmd;
+      addhist(t);
       execute(t, true)
       end
     else enter
@@ -2787,8 +2824,14 @@ begin
     begin
     if cmd.len > 0 then cmd.len := cmd.len - 1
     end
-  else if (k = kesc) or (k = 3) then sclr(cmd)
+  else if (k = kesc) or (k = 3) then
+    begin
+    sclr(cmd);
+    hpos := 0
+    end
   else if k = 6 then nametocmd
+  else if k = 5 then recall(1)
+  else if k = 24 then recall(-1)
   else if k = 18 then
     begin
     reload(act);
@@ -2801,6 +2844,20 @@ begin
     togglesel(act, pan[act].cur);
     drawrow(act, pan[act].cur);
     setcur(act, pan[act].cur + 1)
+    end
+end;
+
+procedure restoredef;
+{ put the terminal's default directory back as NC found it }
+var
+  c: str;
+  st: integer;
+begin
+  if not seq(lastdef, startdef) then
+    begin
+    sset(c, 'SET /DEF=');
+    sadds(c, startdef);
+    st := spawn(c.s, c.len)
     end
 end;
 
@@ -2833,6 +2890,9 @@ begin
   quit := false;
   act := 0;
   sclr(cmd);
+  hn := 0;
+  htop := 0;
+  hpos := 0;
   ttinit;
   oldnbr := ttnbr(1);           { no broadcast messages while we run }
   setsize;
@@ -2841,6 +2901,7 @@ begin
   mainloop;
   { leave the terminal tidy }
   oldnbr := ttnbr(oldnbr);
+  restoredef;
   termreset;
   csi;
   puts('?7h');

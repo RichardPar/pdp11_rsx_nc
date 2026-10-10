@@ -38,6 +38,10 @@ Create a directory for NC and make it the default:
     >SET /DEF=DB0:[NC]
 
 Copy the four files into it by the usual means (PIP, FLX, NFT or FTP).
+When copying from a DECnet FAL server with NFT, use the /AS switch,
+for example NFT NC.PAS/AS=node"user pass"::NC.PAS. Without it NFT
+requests record access, which some servers refuse.
+
 If no transfer method is available the files can be entered through
 the terminal with PIP:
 
@@ -128,7 +132,9 @@ the directory just left. Press F3 on NC.PAS and page through the
 file. Press F2; the mounted volumes should be listed, with the system
 device marked SY:. Press ESC to close the list. Type TIM on the
 command line and press RETURN; the time should be displayed. Press
-F10 and answer Y to leave NC.
+any key, then CTRL/E; TIM should come back on the command line, and
+CTRL/X should clear it. Press F10 and answer Y to leave NC; the
+terminal's default directory should be as it was before NC was run.
 
 
 ## Problems
